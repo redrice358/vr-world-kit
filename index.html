@@ -1,0 +1,1011 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>VR World Kit</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: system-ui, sans-serif; }
+  .panel { position: fixed; color: #fff; background: rgba(0,0,0,.55); padding: 6px 10px; border-radius: 6px;
+           font-size: 12px; line-height: 1.55; z-index: 10; white-space: pre; }
+  #hud  { left: 8px; top: 8px; pointer-events: none; }
+  #help { right: 8px; top: 8px; }
+  canvas { touch-action: none; }
+  body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  #helpTouch, #joy, #mbtns { display: none; }
+  body.touch #help { display: none; }
+  body.touch #helpTouch { display: block; left: 8px; top: 92px; font-size: 11px; transition: opacity .6s; }
+  body.touch #joy { display: block; }
+  body.touch #mbtns { display: flex; }
+  #joy { position: fixed; left: 24px; bottom: 28px; width: 130px; height: 130px; border-radius: 50%; z-index: 15;
+         background: rgba(255,255,255,.15); border: 2px solid rgba(255,255,255,.4); touch-action: none; }
+  #knob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px;
+          border-radius: 50%; background: rgba(255,255,255,.6); pointer-events: none; }
+  #mbtns { position: fixed; right: 12px; bottom: 28px; flex-direction: column; gap: 8px; z-index: 15; }
+  #mbtns button { font: 13px system-ui, sans-serif; color: #fff; background: rgba(0,0,0,.55);
+                  border: 1px solid rgba(255,255,255,.4); border-radius: 8px; padding: 8px 12px; touch-action: manipulation; }
+  #mbtns button.on { background: rgba(40,140,90,.8); }
+  #drop { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+          background: rgba(30,80,120,.6); color: #fff; font-size: 22px; z-index: 20; pointer-events: none; }
+</style>
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="hud" class="panel"></div>
+<div id="help" class="panel">クリック: マウスで視点（Escで解除）
+WASD: 移動　Shift: 速く
+F: 飛行モード（E/Qで上下）
+R: layout.json と models を再読込
+P: スタート地点へ　H: この表示を消す
+ファイルをドロップ: layout.json / .glb / 画像
+
+VR:
+トリガーを引いて狙う→離す: テレポート
+左スティック: 歩く　右スティック左右: 30°回転
+Xボタン: 再読込　Yボタン: スタート地点へ</div>
+<div id="helpTouch" class="panel">左下スティック: 移動
+画面をスワイプ: 視点
+タップ: その場所へテレポート
+ジャイロ: スマホの傾きで見回す</div>
+<div id="joy"><div id="knob"></div></div>
+<div id="mbtns">
+  <button id="bGyro">ジャイロ</button>
+  <button id="bSpawn">スタートへ</button>
+  <button id="bReload">再読込</button>
+</div>
+<div id="drop">layout.json / .glb / 画像 をドロップ</div>
+
+<!-- 内蔵レイアウト（layout.json が読めないときに使う。file:// で開いたときなど） -->
+<script type="application/json" id="default-layout">
+{
+  "settings": {
+    "title": "苔の中庭（サンプル）",
+    "spawn": [0, 0.05, 13.2],
+    "spawnYaw": 0,
+    "eyeHeight": 1.6,
+    "modelDir": "models/",
+    "autoModels": true,
+    "sky": { "top": "#5f86b8", "horizon": "#e6d2b5", "bottom": "#7d7a6a" },
+    "fog": { "color": "#d8cdb9", "near": 30, "far": 120 },
+    "hemisphere": { "sky": "#c4d4e8", "ground": "#5b5a48", "intensity": 0.9 },
+    "sun": { "color": "#ffe0b5", "intensity": 1.4, "position": [-25, 30, 18] },
+    "shadows": true,
+    "shadowArea": 46
+  },
+
+  "materials": {
+    "ground":    { "color": "#56703f" },
+    "paving":    { "color": "#a9ab9e" },
+    "stone":     { "color": "#8f978b" },
+    "darkstone": { "color": "#5f665d" },
+    "limestone": { "color": "#cfcabb" },
+    "grass":     { "color": "#5d7b45" },
+    "leaves":    { "color": "#4f7339" },
+    "bark":      { "color": "#5a4434" },
+    "wood":      { "color": "#7a5538" },
+    "slate":     { "color": "#46505b" },
+    "copper":    { "color": "#5c9c8a" },
+    "iron":      { "color": "#2d3133" },
+    "opening":   { "color": "#1d2124" },
+    "lamp":      { "color": "#fff1c8", "emissive": "#ffd98a", "emissiveIntensity": 1.0 },
+    "clockface": { "color": "#f3ead2", "emissive": "#f6e7c0", "emissiveIntensity": 0.4 },
+    "water":     { "color": "#2f6f88", "emissive": "#1d4f66", "emissiveIntensity": 0.6, "opacity": 0.82, "shimmer": true }
+  },
+
+  "objects": [
+    { "name": "ground", "type": "box", "size": [90, 0.2, 90], "pos": [0, -0.2, 0], "material": "ground" },
+    { "name": "paving", "type": "box", "size": [30, 0.05, 30], "pos": [0, 0, 0], "material": "paving" },
+    { "name": "lawn", "type": "box", "size": [7, 0.08, 7], "material": "grass",
+      "instances": [[7, 0, 7], [-7, 0, 7], [7, 0, -7], [-7, 0, -7]] },
+
+    { "name": "dais", "type": "cylinder", "size": [10, 0.45, 10], "pos": [0, 0.05, 0], "segments": 40, "material": "stone" },
+    { "name": "dais_stairs", "type": "stairs", "size": [3, 0.45, 1.2], "steps": 3, "material": "stone",
+      "ring": { "count": 4, "radius": 5.55, "center": [0, 0.05, 0] } },
+
+    { "name": "fountain_basin", "group": "fountain", "type": "cylinder", "size": [7, 0.6, 7], "pos": [0, 0.5, 0], "segments": 40, "material": "limestone" },
+    { "name": "fountain_water", "type": "cylinder", "size": [6.3, 0.04, 6.3], "pos": [0, 1.1, 0], "segments": 40, "material": "water", "water": true },
+    { "name": "fountain_pillar", "group": "fountain", "type": "cylinder", "taper": 0.8, "size": [1.0, 1.6, 1.0], "pos": [0, 1.1, 0], "material": "limestone" },
+    { "name": "fountain_bowl", "group": "fountain", "type": "cylinder", "taper": 1.4, "size": [1.8, 0.35, 1.8], "pos": [0, 2.7, 0], "material": "limestone" },
+    { "name": "fountain_bowl_water", "type": "cylinder", "size": [2.3, 0.03, 2.3], "pos": [0, 3.05, 0], "material": "water", "water": true },
+    { "name": "fountain_finial", "group": "fountain", "type": "sphere", "size": [0.45, 0.45, 0.45], "pos": [0, 3.05, 0], "material": "limestone" },
+    { "name": "fountain_light", "type": "light", "pos": [0, 4.5, 0], "color": "#ffd9a0", "intensity": 12, "distance": 14 },
+
+    { "name": "column", "group": "column", "type": "cylinder", "size": [0.6, 3.2, 0.6], "segments": 16, "material": "limestone",
+      "line": [
+        { "count": 6, "from": [-6.875, 0.05, -11.5], "to": [6.875, 0.05, -11.5] },
+        { "count": 6, "from": [-6.875, 0.05, 11.5],  "to": [6.875, 0.05, 11.5] },
+        { "count": 6, "from": [-11.5, 0.05, -6.875], "to": [-11.5, 0.05, 6.875] },
+        { "count": 6, "from": [11.5, 0.05, -6.875],  "to": [11.5, 0.05, 6.875] }
+      ] },
+    { "name": "column_base", "group": "column", "type": "box", "size": [0.8, 0.2, 0.8], "material": "limestone",
+      "line": [
+        { "count": 6, "from": [-6.875, 0.05, -11.5], "to": [6.875, 0.05, -11.5] },
+        { "count": 6, "from": [-6.875, 0.05, 11.5],  "to": [6.875, 0.05, 11.5] },
+        { "count": 6, "from": [-11.5, 0.05, -6.875], "to": [-11.5, 0.05, 6.875] },
+        { "count": 6, "from": [11.5, 0.05, -6.875],  "to": [11.5, 0.05, 6.875] }
+      ] },
+    { "name": "column_cap", "group": "column", "type": "box", "size": [0.85, 0.22, 0.85], "offset": [0, 3.2, 0], "material": "limestone",
+      "line": [
+        { "count": 6, "from": [-6.875, 0.05, -11.5], "to": [6.875, 0.05, -11.5] },
+        { "count": 6, "from": [-6.875, 0.05, 11.5],  "to": [6.875, 0.05, 11.5] },
+        { "count": 6, "from": [-11.5, 0.05, -6.875], "to": [-11.5, 0.05, 6.875] },
+        { "count": 6, "from": [11.5, 0.05, -6.875],  "to": [11.5, 0.05, 6.875] }
+      ] },
+
+    { "name": "cloister_wall", "type": "box", "size": [30.6, 4.4, 0.6], "material": "stone",
+      "instances": [[0, 0, -15, 0], [0, 0, 15, 0], [15, 0, 0, 90], [-15, 0, 0, 90]] },
+    { "name": "wall_niche", "type": "box", "size": [1.4, 2.4, 0.08], "material": "darkstone",
+      "line": [
+        { "count": 6, "from": [-6.875, 0.6, -14.66], "to": [6.875, 0.6, -14.66] },
+        { "count": 6, "from": [-6.875, 0.6, 14.66],  "to": [6.875, 0.6, 14.66] },
+        { "count": 6, "from": [-14.66, 0.6, -6.875], "to": [-14.66, 0.6, 6.875], "rot": [0, 90, 0] },
+        { "count": 6, "from": [14.66, 0.6, -6.875],  "to": [14.66, 0.6, 6.875],  "rot": [0, 90, 0] }
+      ] },
+    { "name": "south_gate", "type": "box", "size": [3, 3.2, 0.7], "pos": [0, 0, 15], "material": "opening" },
+
+    { "name": "corridor_roof", "type": "box", "material": "slate", "size": [30.6, 0.25, 4.6],
+      "instances": [
+        { "pos": [0, 3.85, -12.85], "rot": [14, 0, 0] },
+        { "pos": [0, 3.85, 12.85],  "rot": [-14, 0, 0] }
+      ] },
+    { "name": "corridor_roof_side", "type": "box", "material": "slate", "size": [4.6, 0.25, 21.2],
+      "instances": [
+        { "pos": [12.85, 3.85, 0],  "rot": [0, 0, 14] },
+        { "pos": [-12.85, 3.85, 0], "rot": [0, 0, -14] }
+      ] },
+
+    { "name": "clock_tower", "group": "tower", "type": "box", "size": [5, 16, 5], "pos": [12.5, 0, -12.5], "material": "stone" },
+    { "name": "tower_cornice", "group": "tower", "type": "box", "size": [5.6, 0.5, 5.6], "pos": [12.5, 16, -12.5], "material": "limestone" },
+    { "name": "tower_belfry", "group": "tower", "type": "box", "size": [4.4, 3.2, 4.4], "pos": [12.5, 16.5, -12.5], "material": "darkstone" },
+    { "name": "belfry_opening", "group": "tower", "type": "box", "size": [1.6, 2.2, 0.1], "material": "opening",
+      "instances": [
+        { "pos": [12.5, 16.9, -10.28] },
+        { "pos": [10.28, 16.9, -12.5], "rot": [0, 90, 0] }
+      ] },
+    { "name": "tower_roof", "group": "tower", "type": "cylinder", "segments": 4, "taper": 0, "size": [7.2, 5, 7.2], "pos": [12.5, 19.7, -12.5], "rot": [0, 45, 0], "material": "copper" },
+    { "name": "tower_spire", "group": "tower", "type": "cylinder", "size": [0.08, 1.6, 0.08], "pos": [12.5, 24.5, -12.5], "material": "iron" },
+
+    { "name": "clock_rim", "type": "cylinder", "segments": 40, "size": [3.1, 0.08, 3.1], "material": "iron",
+      "instances": [
+        { "pos": [12.5, 12, -10.0], "rot": [90, 0, 0] },
+        { "pos": [10.0, 12, -12.5], "rot": [0, 0, 90] }
+      ] },
+    { "name": "clock_face", "type": "cylinder", "segments": 40, "size": [2.8, 0.12, 2.8], "material": "clockface",
+      "instances": [
+        { "pos": [12.5, 12, -10.0], "rot": [90, 0, 0] },
+        { "pos": [10.0, 12, -12.5], "rot": [0, 0, 90] }
+      ] },
+    { "name": "clock_hand_hour",     "type": "box", "size": [0.16, 0.75, 0.04], "pos": [12.5, 12, -9.86], "clock": "hour",   "material": "iron" },
+    { "name": "clock_hand_minute",   "type": "box", "size": [0.10, 1.15, 0.04], "pos": [12.5, 12, -9.82], "clock": "minute", "material": "iron" },
+    { "name": "clock_hand_hour_w",   "type": "box", "size": [0.16, 0.75, 0.04], "pos": [9.86, 12, -12.5], "rot": [0, -90, 0], "clock": "hour",   "material": "iron" },
+    { "name": "clock_hand_minute_w", "type": "box", "size": [0.10, 1.15, 0.04], "pos": [9.82, 12, -12.5], "rot": [0, -90, 0], "clock": "minute", "material": "iron" },
+
+    { "name": "bench_seat", "group": "bench", "type": "box", "size": [2.0, 0.45, 0.6], "material": "wood",
+      "ring": { "count": 4, "radius": 8, "startAngle": 45, "center": [0, 0.08, 0] } },
+    { "name": "bench_back", "group": "bench", "type": "box", "size": [2.0, 0.55, 0.1], "offset": [0, 0.45, -0.27], "material": "wood",
+      "ring": { "count": 4, "radius": 8, "startAngle": 45, "center": [0, 0.08, 0] } },
+
+    { "name": "lamp_post", "group": "lamp", "type": "cylinder", "segments": 10, "size": [0.16, 2.6, 0.16], "material": "iron",
+      "ring": { "count": 8, "radius": 10.8, "startAngle": 22.5, "center": [0, 0.08, 0] } },
+    { "name": "lamp_head", "group": "lamp", "type": "box", "size": [0.42, 0.42, 0.42], "offset": [0, 2.6, 0], "material": "lamp", "castShadow": false,
+      "ring": { "count": 8, "radius": 10.8, "startAngle": 22.5, "center": [0, 0.08, 0] } },
+    { "name": "lamp_cap", "group": "lamp", "type": "cylinder", "segments": 4, "taper": 0, "size": [0.75, 0.3, 0.75], "offset": [0, 3.02, 0], "rot": [0, 45, 0], "material": "iron",
+      "ring": { "count": 8, "radius": 10.8, "startAngle": 22.5, "center": [0, 0.08, 0] } },
+
+    { "name": "tree_trunk", "group": "tree", "type": "cylinder", "taper": 0.7, "segments": 10, "size": [0.35, 2.4, 0.35], "material": "bark",
+      "instances": [[8.5, 0.08, 8.5], [-8.5, 0.08, 8.5], [8.5, 0.08, -8.5], [-8.5, 0.08, -8.5]] },
+    { "name": "tree_canopy", "group": "tree", "type": "sphere", "segments": 16, "size": [3.4, 3.0, 3.4], "offset": [0, 1.9, 0], "material": "leaves",
+      "instances": [[8.5, 0.08, 8.5], [-8.5, 0.08, 8.5], [8.5, 0.08, -8.5], [-8.5, 0.08, -8.5]] }
+  ]
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { VRButton } from 'three/addons/webxr/VRButton.js';
+import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const CDN = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/';
+const DEG = Math.PI / 180;
+const UP = new THREE.Vector3(0, 1, 0);
+const DOWN = new THREE.Vector3(0, -1, 0);
+const STEP = 0.45;          // 段差として登れる高さ (m)
+const BODY_RADIUS = 0.3;    // 壁との距離 (m)
+const ARC_SEG = 40;
+const isFile = location.protocol === 'file:';
+const $ = id => document.getElementById(id);
+const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+if (isTouch) document.body.classList.add('touch');
+
+// ---------- renderer / scene ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, isTouch ? 1.5 : 2));  // スマホは少し下げて軽く
+renderer.setSize(innerWidth, innerHeight);
+renderer.xr.enabled = true;
+renderer.xr.setReferenceSpaceType('local-floor');
+renderer.xr.setFoveation(1);
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+const vrButton = VRButton.createButton(renderer);
+document.body.appendChild(vrButton);
+// スマホで VR 非対応なら「VR NOT SUPPORTED」ボタンを隠す
+if (isTouch) {
+  const hideVR = () => { vrButton.style.display = 'none'; };
+  if (!navigator.xr) hideVR();
+  else navigator.xr.isSessionSupported('immersive-vr').then(ok => { if (!ok) hideVR(); }).catch(hideVR);
+  setTimeout(() => { $('helpTouch').style.opacity = '0'; }, 10000);
+}
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 500);
+const rig = new THREE.Group();            // プレイヤー（足元）
+rig.add(camera);
+scene.add(rig);
+
+const draco = new DRACOLoader().setDecoderPath(CDN + 'libs/draco/gltf/');
+const ktx2 = new KTX2Loader().setTranscoderPath(CDN + 'libs/basis/').detectSupport(renderer);
+const gltfLoader = new GLTFLoader().setDRACOLoader(draco).setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder);
+const texLoader = new THREE.TextureLoader();
+
+// ---------- state ----------
+let layout = JSON.parse($('default-layout').textContent);
+let world = new THREE.Group();
+scene.add(world);
+let sky = null, sun = null;
+let buildGen = 0;
+const dropped = new Map();       // ファイル名 -> blob URL（ドラッグ&ドロップ）
+const modelCache = new Map();    // url -> Promise<gltf|null>
+const texCache = new Map();
+const geoCache = new Map();
+const matCache = new Map();
+const rayTargets = [];           // 床・壁判定の対象
+const animated = [];             // 毎フレーム呼ぶ関数
+let stats = { objects: 0, models: 0 };
+let flyMode = false;
+let message = '', messageUntil = 0;
+
+const S = () => layout.settings || {};
+function showMsg(t) { message = t; messageUntil = performance.now() + 4000; console.log(t); }
+
+// ---------- assets ----------
+function resolve(path) {
+  const base = path.split('/').pop();
+  if (dropped.has(base)) return dropped.get(base);
+  return isFile ? null : path;
+}
+
+function loadTexture(path, opts = {}) {
+  const key = path + JSON.stringify(opts);
+  if (texCache.has(key)) return texCache.get(key);
+  const url = resolve(path);
+  if (!url) return null;
+  const t = texLoader.load(url, undefined, undefined, () => showMsg('画像を読めません: ' + path));
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  if (opts.repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(opts.repeat[0], opts.repeat[1]); }
+  if (opts.flipY === false) t.flipY = false;
+  texCache.set(key, t);
+  return t;
+}
+
+function loadModel(name) {
+  const file = /\.(glb|gltf)$/i.test(name) ? name : name + '.glb';
+  const url = resolve((S().modelDir ?? 'models/') + file);
+  if (!url) return Promise.resolve(null);
+  if (!modelCache.has(url)) modelCache.set(url, gltfLoader.loadAsync(url).catch(() => null));
+  return modelCache.get(url);
+}
+
+// ---------- materials / geometry ----------
+const placeholderMat = new THREE.MeshBasicMaterial({ color: 0xff00ff, wireframe: true });
+
+function getMaterial(o) {
+  let def = typeof o.material === 'string' ? { ...(layout.materials?.[o.material] || {}) } : { ...(o.material || {}) };
+  if (o.color) def.color = o.color;
+  if (o.emissive) def.emissive = o.emissive;
+  const key = JSON.stringify(def);
+  if (matCache.has(key)) return matCache.get(key);
+  const color = new THREE.Color(def.color || '#cccccc');
+  let m;
+  if (def.unlit) m = new THREE.MeshBasicMaterial({ color });
+  else {
+    m = new THREE.MeshLambertMaterial({ color });
+    if (def.emissive) { m.emissive = new THREE.Color(def.emissive); m.emissiveIntensity = def.emissiveIntensity ?? 1; }
+  }
+  if (def.opacity !== undefined && def.opacity < 1) { m.transparent = true; m.opacity = def.opacity; m.depthWrite = false; }
+  if (def.texture) { const t = loadTexture(def.texture, { repeat: def.repeat || [1, 1] }); if (t) m.map = t; }
+  if (def.doubleSided) m.side = THREE.DoubleSide;
+  if (def.shimmer) {
+    const base = def.emissiveIntensity ?? 1;
+    animated.push(t => {
+      if (m.emissiveIntensity !== undefined) m.emissiveIntensity = base * (0.85 + 0.15 * Math.sin(t * 1.7));
+      if (m.map) m.map.offset.x = (t * 0.02) % 1;
+    });
+  }
+  matCache.set(key, m);
+  return m;
+}
+
+// すべての形は「底面の中心」が原点。size = [幅X, 高さY, 奥行Z] (m)
+function getGeometry(o) {
+  const size = o.size || [1, 1, 1];
+  const [w, h, d] = size;
+  const seg = o.segments ?? 24;
+  const key = JSON.stringify([o.type, size, seg, o.taper, o.steps]);
+  if (geoCache.has(key)) return geoCache.get(key);
+  let g;
+  switch (o.type) {
+    case 'cylinder':
+      g = new THREE.CylinderGeometry(0.5 * (o.taper ?? 1), 0.5, 1, seg).scale(w, h, d).translate(0, h / 2, 0); break;
+    case 'cone':
+      g = new THREE.ConeGeometry(0.5, 1, seg).scale(w, h, d).translate(0, h / 2, 0); break;
+    case 'sphere':
+      g = new THREE.SphereGeometry(0.5, Math.max(8, seg), Math.max(6, Math.round(seg * 0.66))).scale(w, h, d).translate(0, h / 2, 0); break;
+    case 'plane':
+    case 'water':
+      g = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2); break;
+    case 'stairs': {   // -Z 側が低く、+Z 側が高い
+      const n = o.steps ?? Math.max(1, Math.round(h / 0.17));
+      const parts = [];
+      for (let i = 0; i < n; i++) {
+        const sh = h * (i + 1) / n, sd = d / n;
+        parts.push(new THREE.BoxGeometry(w, sh, sd).translate(0, sh / 2, -d / 2 + sd * (i + 0.5)));
+      }
+      g = mergeGeometries(parts);
+      parts.forEach(p => p.dispose());
+      break;
+    }
+    default:
+      g = new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0);
+  }
+  geoCache.set(key, g);
+  return g;
+}
+
+// ---------- placements (pos / instances / ring / line / grid) ----------
+const asList = v => (v === undefined ? [] : Array.isArray(v) ? v : [v]);
+
+function placements(o) {
+  const rot = o.rot || [0, 0, 0];
+  const out = [];
+  const add = (p, r) => out.push({ p, r });
+  for (const R of asList(o.ring)) {
+    const c = R.center || [0, 0, 0], n = R.count || 8, arc = R.arc ?? 360, start = R.startAngle || 0;
+    const rr = R.rot || rot;
+    for (let i = 0; i < n; i++) {
+      const a = start + (arc >= 360 ? arc * i / n : (n > 1 ? arc * i / (n - 1) : 0));
+      add([c[0] + Math.sin(a * DEG) * R.radius, c[1], c[2] + Math.cos(a * DEG) * R.radius],
+          [rr[0], rr[1] + a + (R.faceCenter === false ? 0 : 180), rr[2]]);
+    }
+  }
+  if (o.line && !Array.isArray(o.line[0]) && Array.isArray(o.line)) {
+    for (const L of o.line) lineAdd(L);
+  } else if (o.line) lineAdd(o.line);
+  function lineAdd(L) {
+    const n = L.count || 2;
+    for (let i = 0; i < n; i++) {
+      const t = n > 1 ? i / (n - 1) : 0;
+      add(L.from.map((v, k) => v + (L.to[k] - v) * t), L.rot || rot);
+    }
+  }
+  for (const G of asList(o.grid)) {
+    const [nx, nz] = G.count, [sx, sz] = G.spacing, og = G.origin || o.pos || [0, 0, 0];
+    for (let ix = 0; ix < nx; ix++) for (let iz = 0; iz < nz; iz++)
+      add([og[0] + ix * sx, og[1], og[2] + iz * sz], G.rot || rot);
+  }
+  for (const it of asList(o.instances)) {
+    if (Array.isArray(it)) add([it[0], it[1], it[2]], [rot[0], rot[1] + (it[3] || 0), rot[2]]);
+    else add(it.pos || [0, 0, 0], it.rot || rot);
+  }
+  if (!out.length) add(o.pos || [0, 0, 0], rot);
+  return out;
+}
+
+const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1);
+function placementMatrix(pl, offset) {
+  _e.set(pl.r[0] * DEG, pl.r[1] * DEG, pl.r[2] * DEG);
+  _q.setFromEuler(_e);
+  const m = new THREE.Matrix4().compose(_v.set(pl.p[0], pl.p[1], pl.p[2]), _q, _one);
+  if (offset) m.multiply(new THREE.Matrix4().makeTranslation(offset[0], offset[1], offset[2]));
+  return m;
+}
+
+function makeMesh(geo, mat, pls, offset) {
+  if (pls.length === 1) {
+    const m = new THREE.Mesh(geo, mat);
+    placementMatrix(pls[0], offset).decompose(m.position, m.quaternion, m.scale);
+    return m;
+  }
+  const im = new THREE.InstancedMesh(geo, mat, pls.length);
+  pls.forEach((pl, i) => im.setMatrixAt(i, placementMatrix(pl, offset)));
+  im.instanceMatrix.needsUpdate = true;
+  im.computeBoundingSphere();
+  return im;
+}
+
+function tag(mesh, o) {
+  mesh.traverse(n => {
+    if (!n.isMesh) return;
+    n.userData.layout = o;
+    n.castShadow = !o.water && (o.castShadow ?? true);
+    n.receiveShadow = !o.water;
+    if (o.walkable !== false || o.water) rayTargets.push(n);
+  });
+}
+function untag(mesh) {
+  mesh.traverse(n => { const i = rayTargets.indexOf(n); if (i >= 0) rayTargets.splice(i, 1); });
+}
+
+// ---------- Blender モデル ----------
+function adaptMaterial(m, o, geo) {
+  if (!o.unlit && !o.lightmap) return m;
+  let r;
+  if (o.unlit) {
+    r = new THREE.MeshBasicMaterial({
+      map: m.map || null, color: m.color ? m.color.clone() : new THREE.Color(1, 1, 1),
+      transparent: m.transparent, opacity: m.opacity, alphaTest: m.alphaTest, side: m.side, vertexColors: m.vertexColors,
+    });
+  } else r = m.clone();
+  if (o.lightmap) {
+    const t = loadTexture(o.lightmap, { flipY: false });
+    if (t) { t.channel = geo.attributes.uv1 ? 1 : 0; r.lightMap = t; r.lightMapIntensity = o.lightmapIntensity ?? 1; }
+  }
+  return r;
+}
+
+function buildModelMeshes(gltf, pls, offset, o) {
+  const root = gltf.scene;
+  root.updateMatrixWorld(true);
+  const fit = new THREE.Matrix4();
+  if (o.fit && o.size) {
+    const box = new THREE.Box3().setFromObject(root);
+    const sz = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+    const k = Math.min(o.size[0] / sz.x, o.size[1] / sz.y, o.size[2] / sz.z);
+    fit.makeScale(k, k, k).multiply(new THREE.Matrix4().makeTranslation(-c.x, -box.min.y, -c.z));
+  } else {
+    const s = o.modelScale ?? 1;
+    fit.makeScale(s, s, s);
+  }
+  const out = [];
+  root.traverse(n => {
+    if (!n.isMesh) return;
+    const mat = Array.isArray(n.material) ? n.material.map(mm => adaptMaterial(mm, o, n.geometry)) : adaptMaterial(n.material, o, n.geometry);
+    const local = new THREE.Matrix4().multiplyMatrices(fit, n.matrixWorld);
+    let mesh;
+    if (pls.length === 1) {
+      mesh = new THREE.Mesh(n.geometry, mat);
+      placementMatrix(pls[0], offset).multiply(local).decompose(mesh.position, mesh.quaternion, mesh.scale);
+    } else {
+      mesh = new THREE.InstancedMesh(n.geometry, mat, pls.length);
+      pls.forEach((pl, i) => mesh.setMatrixAt(i, placementMatrix(pl, offset).multiply(local)));
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    }
+    out.push(mesh);
+  });
+  return out;
+}
+
+// ---------- build ----------
+function buildObject(o, groupsSeen) {
+  if (o.type === 'light') {
+    const L = new THREE.PointLight(o.color || '#ffffff', o.intensity ?? 5, o.distance ?? 10, 2);
+    L.position.fromArray(o.pos || [0, 2, 0]);
+    world.add(L);
+    return;
+  }
+  if (o.hidden) return;
+  const pls = placements(o);
+  const group = new THREE.Group();
+  group.name = o.name || '';
+  world.add(group);
+
+  // 配置が1つならグループ自体を置く（時計の針などで回転させやすい）
+  const single = pls.length === 1;
+  if (single) placementMatrix(pls[0], o.offset).decompose(group.position, group.quaternion, group.scale);
+  const localPls = single ? [{ p: [0, 0, 0], r: [0, 0, 0] }] : pls;
+  const localOffset = single ? null : o.offset;
+
+  const prim = o.type === 'model'
+    ? makeMesh(getGeometry({ type: 'box', size: o.size || [1, 1, 1] }), placeholderMat, localPls, localOffset)
+    : makeMesh(getGeometry(o), getMaterial(o), localPls, localOffset);
+  tag(prim, o);
+  group.add(prim);
+
+  if (o.clock && single) {
+    const r = o.rot || [0, 0, 0];
+    animated.push(() => {
+      const d = new Date();
+      const h = d.getHours() % 12, mi = d.getMinutes(), s = d.getSeconds() + d.getMilliseconds() / 1000;
+      const deg = o.clock === 'hour' ? (h + mi / 60) * 30 : o.clock === 'minute' ? (mi + s / 60) * 6 : s * 6;
+      group.rotation.set(r[0] * DEG, r[1] * DEG, (r[2] - deg) * DEG);
+    });
+  }
+
+  // モデル差し替え: model > group > name の順で models/<名前>.glb を探す
+  const modelName = o.model ?? o.group ?? ((o.type === 'model' || S().autoModels !== false) ? o.name : null);
+  if (!modelName) return;
+  const primary = !(o.group && !o.model) || !groupsSeen.has(o.group);
+  if (o.group) groupsSeen.add(o.group);
+  const gen = buildGen;
+  loadModel(modelName).then(gltf => {
+    if (!gltf || gen !== buildGen) return;
+    untag(prim);
+    group.remove(prim);
+    if (primary) {
+      for (const m of buildModelMeshes(gltf, localPls, localOffset, o)) { tag(m, o); group.add(m); }
+      stats.models++;
+    }
+    applyShadows();
+  });
+}
+
+function makeSky(s) {
+  const R = 400;
+  const geo = new THREE.SphereGeometry(R, 32, 16);
+  const top = new THREE.Color(s.top || '#6f8fb8'), hor = new THREE.Color(s.horizon || '#ddd'), bot = new THREE.Color(s.bottom || s.horizon || '#888');
+  const pos = geo.attributes.position, cols = [];
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i) / R;
+    const c = y > 0 ? hor.clone().lerp(top, Math.pow(y, 0.6)) : hor.clone().lerp(bot, Math.min(1, -y * 3));
+    cols.push(c.r, c.g, c.b);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+  m.renderOrder = -1;
+  m.userData.own = true;
+  return m;
+}
+
+function build() {
+  buildGen++;
+  scene.remove(world);
+  world.traverse(n => { if (n.userData.own) { n.geometry.dispose(); n.material.dispose(); } });
+  geoCache.forEach(g => g.dispose()); geoCache.clear();
+  matCache.forEach(m => m.dispose()); matCache.clear();
+  texCache.forEach(t => t.dispose()); texCache.clear();
+  rayTargets.length = 0; animated.length = 0;
+  stats = { objects: 0, models: 0 };
+
+  world = new THREE.Group();
+  scene.add(world);
+  const s = S();
+  document.title = s.title || 'VR World Kit';
+
+  scene.fog = s.fog ? new THREE.Fog(s.fog.color, s.fog.near ?? 30, s.fog.far ?? 120) : null;
+  sky = makeSky(s.sky || {});
+  world.add(sky);
+  const hs = s.hemisphere || {};
+  world.add(new THREE.HemisphereLight(hs.sky || '#ffffff', hs.ground || '#444444', hs.intensity ?? 0.9));
+  const ss = s.sun || {};
+  sun = new THREE.DirectionalLight(ss.color || '#ffffff', ss.intensity ?? 1.4);
+  sun.position.fromArray(ss.position || [-25, 30, 18]);
+  const A = (s.shadowArea || 40) / 2;
+  Object.assign(sun.shadow.camera, { left: -A, right: A, top: A, bottom: -A, near: 1, far: 150 });
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.bias = -0.0005;
+  sun.shadow.normalBias = 0.03;
+  world.add(sun, sun.target);
+
+  const groupsSeen = new Set();
+  for (const o of layout.objects || []) {
+    try { buildObject(o, groupsSeen); stats.objects++; }
+    catch (err) { console.warn('オブジェクトの作成に失敗:', o, err); showMsg('エラー: ' + (o.name || o.type)); }
+  }
+  applyShadows();
+}
+
+// VR中は影を切る（Questでは重いため）
+function applyShadows() {
+  const on = !!S().shadows && !renderer.xr.isPresenting;
+  if (renderer.shadowMap.enabled === on && sun && sun.castShadow === on) return;
+  renderer.shadowMap.enabled = on;
+  if (sun) sun.castShadow = on;
+  world.traverse(n => { if (n.material) asList(n.material).forEach(m => (m.needsUpdate = true)); });
+}
+
+function spawn() {
+  const s = S();
+  rig.position.fromArray(s.spawn || [0, 0, 5]);
+  rig.rotation.set(0, (s.spawnYaw || 0) * DEG, 0);
+  pitch = 0;
+  camera.rotation.set(0, 0, 0);
+  gyro.offset = null;   // ジャイロの正面を合わせ直す
+}
+
+async function reload(first = false) {
+  if (!isFile) {
+    try {
+      const r = await fetch('layout.json', { cache: 'no-store' });
+      if (r.ok) layout = await r.json();
+      else if (!first) showMsg('layout.json が見つかりません（内蔵レイアウトを使用）');
+    } catch (e) { showMsg('layout.json の読み込みに失敗: ' + e.message); }
+  }
+  modelCache.clear();
+  build();
+  if (first) spawn(); else showMsg('再読み込みしました');
+}
+
+// ---------- 当たり判定 ----------
+const raycaster = new THREE.Raycaster();
+const _n3 = new THREE.Matrix3(), _m4 = new THREE.Matrix4(), _im = new THREE.Matrix4();
+
+function castRay(origin, dir, far) {
+  raycaster.set(origin, dir);
+  raycaster.far = far;
+  return raycaster.intersectObjects(rayTargets, false)[0] || null;
+}
+function worldNormal(hit) {
+  if (!hit.face) return UP.clone();
+  _m4.copy(hit.object.matrixWorld);
+  if (hit.object.isInstancedMesh && hit.instanceId !== undefined) { hit.object.getMatrixAt(hit.instanceId, _im); _m4.multiply(_im); }
+  return hit.face.normal.clone().applyMatrix3(_n3.getNormalMatrix(_m4)).normalize();
+}
+const isWater = hit => !!hit?.object.userData.layout?.water;
+
+function headWorld() { return camera.getWorldPosition(new THREE.Vector3()); }
+
+function tryMove(dx, dz, dy = 0) {
+  if (flyMode) { rig.position.x += dx; rig.position.y += dy; rig.position.z += dz; return; }
+  const len = Math.hypot(dx, dz);
+  if (len < 1e-6) return;
+  const head = headWorld(), feet = rig.position.y;
+  const dir = new THREE.Vector3(dx / len, 0, dz / len);
+  const wall = castRay(new THREE.Vector3(head.x, feet + STEP + 0.05, head.z), dir, len + BODY_RADIUS);
+  if (wall && Math.abs(worldNormal(wall).y) < 0.7) return;
+  const down = castRay(new THREE.Vector3(head.x + dx, feet + STEP + 0.05, head.z + dz), DOWN, STEP + 3.05);
+  if (!down || isWater(down)) return;
+  rig.position.x += dx;
+  rig.position.z += dz;
+  rig.position.y = down.point.y;
+}
+
+function teleportTo(p) {
+  const head = headWorld();
+  rig.position.x += p.x - head.x;
+  rig.position.z += p.z - head.z;
+  rig.position.y = p.y;
+}
+
+function rotateAroundHead(angle) {
+  const head = headWorld();
+  rig.position.sub(head).applyAxisAngle(UP, angle).add(head);
+  rig.rotation.y += angle;
+}
+
+// ---------- デスクトップ操作 ----------
+const keys = new Set();
+let pitch = 0;
+addEventListener('keydown', e => {
+  keys.add(e.code);
+  if (e.code === 'KeyR') reload();
+  if (e.code === 'KeyF') { flyMode = !flyMode; showMsg(flyMode ? '飛行モード ON' : '飛行モード OFF'); }
+  if (e.code === 'KeyP') spawn();
+  if (e.code === 'KeyH') $('help').style.display = $('help').style.display === 'none' ? '' : 'none';
+});
+addEventListener('keyup', e => keys.delete(e.code));
+renderer.domElement.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse' && !renderer.xr.isPresenting) renderer.domElement.requestPointerLock();
+});
+addEventListener('mousemove', e => {
+  if (document.pointerLockElement !== renderer.domElement) return;
+  rig.rotation.y -= e.movementX * 0.0025;
+  pitch = Math.max(-1.45, Math.min(1.45, pitch - e.movementY * 0.0025));
+});
+
+function updateDesktop(dt) {
+  camera.position.set(0, S().eyeHeight ?? 1.6, 0);
+  if (gyro.on) applyGyro(); else camera.rotation.set(pitch, 0, 0);
+  const run = keys.has('ShiftLeft') || keys.has('ShiftRight');
+  let f = 0, r = 0, u = 0;
+  if (keys.has('KeyW') || keys.has('ArrowUp')) f += 1;
+  if (keys.has('KeyS') || keys.has('ArrowDown')) f -= 1;
+  if (keys.has('KeyD') || keys.has('ArrowRight')) r += 1;
+  if (keys.has('KeyA') || keys.has('ArrowLeft')) r -= 1;
+  if (keys.has('KeyE')) u += 1;
+  if (keys.has('KeyQ')) u -= 1;
+  f -= joy.y; r += joy.x;                      // タッチのスティック
+  const mag = Math.hypot(f, r);
+  if (mag > 1) { f /= mag; r /= mag; }
+  const speed = (run ? 6 : 3) * dt;
+  const yaw = rig.rotation.y;
+  const fwd = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+  if (gyro.on) {                               // ジャイロ中は見ている方向が前
+    camera.getWorldDirection(fwd); fwd.y = 0;
+    if (fwd.lengthSq() < 1e-4) fwd.set(-Math.sin(yaw), 0, -Math.cos(yaw));
+    fwd.normalize();
+  }
+  const right = new THREE.Vector3().crossVectors(fwd, UP);
+  tryMove((fwd.x * f + right.x * r) * speed, (fwd.z * f + right.z * r) * speed, u * speed);
+}
+
+// ---------- タッチ操作（スマホ） ----------
+const joy = { x: 0, y: 0, id: null };
+const joyEl = $('joy'), knob = $('knob');
+function joyMove(e) {
+  const b = joyEl.getBoundingClientRect(), R = b.width / 2, max = R - 12;
+  let dx = e.clientX - (b.left + R), dy = e.clientY - (b.top + R);
+  const L = Math.hypot(dx, dy);
+  if (L > max) { dx *= max / L; dy *= max / L; }
+  knob.style.transform = `translate(${dx}px, ${dy}px)`;
+  joy.x = dx / max; joy.y = dy / max;
+  if (Math.hypot(joy.x, joy.y) < 0.12) joy.x = joy.y = 0;
+}
+joyEl.addEventListener('pointerdown', e => { joy.id = e.pointerId; joyEl.setPointerCapture(e.pointerId); joyMove(e); e.preventDefault(); });
+joyEl.addEventListener('pointermove', e => { if (e.pointerId === joy.id) joyMove(e); });
+const joyEnd = e => { if (e.pointerId !== joy.id) return; joy.id = null; joy.x = joy.y = 0; knob.style.transform = ''; };
+joyEl.addEventListener('pointerup', joyEnd);
+joyEl.addEventListener('pointercancel', joyEnd);
+
+const touches = new Map();
+const cv = renderer.domElement;
+cv.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse') return;
+  touches.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now() });
+  cv.setPointerCapture(e.pointerId);
+});
+cv.addEventListener('pointermove', e => {
+  const tc = touches.get(e.pointerId);
+  if (!tc) return;
+  const dx = e.clientX - tc.x, dy = e.clientY - tc.y;
+  tc.x = e.clientX; tc.y = e.clientY;
+  rig.rotation.y -= dx * 0.005;
+  if (!gyro.on) pitch = Math.max(-1.45, Math.min(1.45, pitch - dy * 0.005));
+});
+const touchEnd = e => {
+  const tc = touches.get(e.pointerId);
+  if (!tc) return;
+  touches.delete(e.pointerId);
+  const moved = Math.hypot(e.clientX - tc.sx, e.clientY - tc.sy);
+  if (e.type === 'pointerup' && moved < 12 && performance.now() - tc.t < 350) tapTeleport(e.clientX, e.clientY);
+};
+cv.addEventListener('pointerup', touchEnd);
+cv.addEventListener('pointercancel', touchEnd);
+
+const tapMarker = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.3, 32).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({ color: 0x66ff99, transparent: true }));
+tapMarker.visible = false;
+scene.add(tapMarker);
+let tapMarkerUntil = 0;
+
+function tapTeleport(x, y) {
+  raycaster.setFromCamera(new THREE.Vector2(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1), camera);
+  raycaster.far = 40;
+  const hit = raycaster.intersectObjects(rayTargets, false)[0];
+  if (!hit || isWater(hit) || worldNormal(hit).y < 0.7) { showMsg('そこには行けません'); return; }
+  tapMarker.position.copy(hit.point).add(new THREE.Vector3(0, 0.02, 0));
+  tapMarker.visible = true;
+  tapMarkerUntil = performance.now() + 600;
+  teleportTo(hit.point);
+}
+
+// ジャイロ（スマホの傾きで見回す）
+const gyro = { on: false, has: false, a: 0, b: 0, g: 0, offset: null };
+const onOrient = e => { if (e.alpha === null) return; gyro.a = e.alpha; gyro.b = e.beta; gyro.g = e.gamma; gyro.has = true; };
+async function toggleGyro() {
+  const btn = $('bGyro');
+  if (gyro.on) {
+    gyro.on = false;
+    removeEventListener('deviceorientation', onOrient);
+    camera.quaternion.identity(); pitch = 0;
+    btn.classList.remove('on');
+    return;
+  }
+  if (typeof DeviceOrientationEvent === 'undefined') { showMsg('この端末はジャイロに対応していません'); return; }
+  if (typeof DeviceOrientationEvent.requestPermission === 'function') {   // iPhone
+    try {
+      if (await DeviceOrientationEvent.requestPermission() !== 'granted') { showMsg('ジャイロが許可されませんでした'); return; }
+    } catch (err) { showMsg('ジャイロを使えません（HTTPSで開いてください）'); return; }
+  }
+  addEventListener('deviceorientation', onOrient);
+  gyro.on = true; gyro.has = false; gyro.offset = null;
+  btn.classList.add('on');
+  setTimeout(() => { if (gyro.on && !gyro.has) showMsg('ジャイロの値が届きません（HTTPSで開いてください）'); }, 1500);
+}
+const _gq0 = new THREE.Quaternion(), _gq1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5));
+const _ge = new THREE.Euler(), _zee = new THREE.Vector3(0, 0, 1);
+function applyGyro() {
+  if (!gyro.has) return;
+  const orient = (screen.orientation?.angle ?? window.orientation ?? 0) * DEG;
+  _ge.set(gyro.b * DEG, gyro.a * DEG, -gyro.g * DEG, 'YXZ');
+  const q = new THREE.Quaternion().setFromEuler(_ge).multiply(_gq1).multiply(_gq0.setFromAxisAngle(_zee, -orient));
+  if (gyro.offset === null) {      // 今向いている方向を正面にする
+    const d = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
+    gyro.offset = -Math.atan2(-d.x, -d.z);
+  }
+  camera.quaternion.copy(new THREE.Quaternion().setFromAxisAngle(UP, gyro.offset)).multiply(q);
+}
+
+$('bGyro').addEventListener('click', toggleGyro);
+$('bSpawn').addEventListener('click', () => spawn());
+$('bReload').addEventListener('click', () => reload());
+
+// ---------- VR 操作 ----------
+const controllers = [];
+const factory = new XRControllerModelFactory();
+const hudCanvas = document.createElement('canvas');
+hudCanvas.width = 512; hudCanvas.height = 256;
+const hudTex = new THREE.CanvasTexture(hudCanvas);
+hudTex.colorSpace = THREE.SRGBColorSpace;
+const hudMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.07), new THREE.MeshBasicMaterial({ map: hudTex, transparent: true }));
+hudMesh.position.set(0, 0.05, 0.03);
+hudMesh.rotation.x = -0.9;
+
+for (let i = 0; i < 2; i++) {
+  const c = renderer.xr.getController(i);
+  const grip = renderer.xr.getControllerGrip(i);
+  grip.add(factory.createControllerModel(grip));
+  rig.add(c, grip);
+  c.addEventListener('connected', e => {
+    c.userData.src = e.data;
+    if (e.data.handedness === 'left') grip.add(hudMesh);
+  });
+  c.addEventListener('disconnected', () => { c.userData.src = null; });
+
+  const arr = new Float32Array((ARC_SEG + 1) * 3);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+  const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0x66ff99 }));
+  line.frustumCulled = false; line.visible = false;
+  const marker = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.3, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x66ff99 }));
+  marker.visible = false;
+  scene.add(line, marker);
+  Object.assign(c.userData, { line, marker, arr, prevButtons: [], target: null, turned: false });
+  controllers.push(c);
+}
+
+function updateAim(c) {
+  const { line, marker, arr } = c.userData;
+  const o = c.getWorldPosition(new THREE.Vector3());
+  const v = new THREE.Vector3(0, 0, -1).applyQuaternion(c.getWorldQuaternion(new THREE.Quaternion())).multiplyScalar(9);
+  let prev = o.clone(), count = 1, hit = null;
+  arr[0] = o.x; arr[1] = o.y; arr[2] = o.z;
+  for (let i = 1; i <= ARC_SEG; i++) {
+    const t = i * 0.04;
+    const p = new THREE.Vector3(o.x + v.x * t, o.y + v.y * t - 4.9 * t * t, o.z + v.z * t);
+    const seg = p.clone().sub(prev);
+    hit = castRay(prev, seg.clone().normalize(), seg.length());
+    const q = hit ? hit.point : p;
+    arr[i * 3] = q.x; arr[i * 3 + 1] = q.y; arr[i * 3 + 2] = q.z;
+    count = i + 1;
+    if (hit) break;
+    prev = p;
+  }
+  line.geometry.attributes.position.needsUpdate = true;
+  line.geometry.setDrawRange(0, count);
+  line.visible = true;
+  const valid = hit && !isWater(hit) && worldNormal(hit).y > 0.7;
+  const col = valid ? 0x66ff99 : 0xff6666;
+  line.material.color.setHex(col);
+  marker.material.color.setHex(col);
+  marker.visible = !!hit;
+  if (hit) marker.position.copy(hit.point).add(new THREE.Vector3(0, 0.02, 0));
+  c.userData.target = valid ? hit.point.clone() : null;
+}
+
+function pressedEdge(c, idx, gp) {
+  const now = !!gp.buttons[idx]?.pressed;
+  const was = !!c.userData.prevButtons[idx];
+  c.userData.prevButtons[idx] = now;
+  return now && !was;
+}
+
+function updateXR(dt) {
+  for (const c of controllers) {
+    const src = c.userData.src;
+    if (!src?.gamepad) continue;
+    const gp = src.gamepad;
+    const sx = gp.axes[2] ?? 0, sy = gp.axes[3] ?? 0;
+
+    if (src.handedness === 'left') {
+      if (Math.abs(sx) > 0.15 || Math.abs(sy) > 0.15) {
+        const fwd = camera.getWorldDirection(new THREE.Vector3()); fwd.y = 0; fwd.normalize();
+        const right = new THREE.Vector3().crossVectors(fwd, UP);
+        const sp = 2.2 * dt;
+        tryMove((right.x * sx - fwd.x * sy) * sp, (right.z * sx - fwd.z * sy) * sp);
+      }
+      if (pressedEdge(c, 4, gp)) reload();   // X
+      if (pressedEdge(c, 5, gp)) spawn();    // Y
+    } else {
+      if (!c.userData.turned && Math.abs(sx) > 0.6) { rotateAroundHead(-Math.sign(sx) * 30 * DEG); c.userData.turned = true; }
+      if (Math.abs(sx) < 0.3) c.userData.turned = false;
+    }
+
+    const trig = !!gp.buttons[0]?.pressed;
+    if (trig) updateAim(c);
+    else if (c.userData.aiming) {
+      if (c.userData.target) teleportTo(c.userData.target);
+      c.userData.line.visible = false;
+      c.userData.marker.visible = false;
+    }
+    c.userData.aiming = trig;
+  }
+}
+
+renderer.xr.addEventListener('sessionstart', () => { camera.rotation.set(0, 0, 0); applyShadows(); });
+renderer.xr.addEventListener('sessionend', () => { pitch = 0; applyShadows(); });
+
+// ---------- HUD ----------
+let hudTimer = 0, frames = 0, fps = 0;
+function updateHud(dt) {
+  frames++; hudTimer += dt;
+  if (hudTimer < 0.5) return;
+  fps = Math.round(frames / hudTimer); frames = 0; hudTimer = 0;
+  const info = renderer.info.render;
+  const lines = [
+    `${S().title || ''}`,
+    `FPS ${fps}   描画 ${info.calls}回   三角形 ${(info.triangles / 1000).toFixed(0)}k`,
+    `オブジェクト ${stats.objects}   差し替え済みモデル ${stats.models}${flyMode ? '   [飛行]' : ''}`,
+  ];
+  if (performance.now() < messageUntil) lines.push(message);
+  $('hud').textContent = lines.join('\n');
+  if (renderer.xr.isPresenting) {
+    const g = hudCanvas.getContext('2d');
+    g.clearRect(0, 0, 512, 256);
+    g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(0, 0, 512, 256);
+    g.fillStyle = fps >= 70 ? '#8f8' : '#f88';
+    g.font = 'bold 40px sans-serif'; g.fillText(`FPS ${fps}`, 20, 60);
+    g.fillStyle = '#fff'; g.font = '30px sans-serif';
+    g.fillText(`描画 ${info.calls}回`, 20, 120);
+    g.fillText(`三角形 ${(info.triangles / 1000).toFixed(0)}k`, 20, 170);
+    if (performance.now() < messageUntil) g.fillText(message.slice(0, 22), 20, 225);
+    hudTex.needsUpdate = true;
+  }
+}
+
+// ---------- ドラッグ&ドロップ ----------
+addEventListener('dragover', e => { e.preventDefault(); $('drop').style.display = 'flex'; });
+addEventListener('dragleave', e => { if (!e.relatedTarget) $('drop').style.display = 'none'; });
+addEventListener('drop', async e => {
+  e.preventDefault();
+  $('drop').style.display = 'none';
+  let names = [];
+  for (const f of e.dataTransfer.files) {
+    if (/\.json$/i.test(f.name)) {
+      try { layout = JSON.parse(await f.text()); names.push(f.name); }
+      catch (err) { showMsg('JSONの形式が正しくありません: ' + err.message); return; }
+    } else {
+      if (dropped.has(f.name)) URL.revokeObjectURL(dropped.get(f.name));
+      dropped.set(f.name, URL.createObjectURL(f));
+      names.push(f.name);
+    }
+  }
+  modelCache.clear();
+  build();
+  showMsg('読み込み: ' + names.join(', '));
+});
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+// ---------- main loop ----------
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.1);
+  const t = clock.elapsedTime;
+  if (renderer.xr.isPresenting) updateXR(dt); else updateDesktop(dt);
+  for (const f of animated) f(t);
+  if (sky) sky.position.copy(rig.position);
+  if (tapMarker.visible && performance.now() > tapMarkerUntil) tapMarker.visible = false;
+  updateHud(dt);
+  renderer.render(scene, camera);
+});
+
+reload(true);
+window.__vr = { scene, camera, rig, renderer, build, spawn, joy, tapTeleport, get layout() { return layout; } };  // デバッグ用
+</script>
+</body>
+</html>

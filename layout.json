@@ -1,0 +1,141 @@
+{
+  "settings": {
+    "title": "苔の中庭（サンプル）",
+    "spawn": [0, 0.05, 13.2],
+    "spawnYaw": 0,
+    "eyeHeight": 1.6,
+    "modelDir": "models/",
+    "autoModels": true,
+    "sky": { "top": "#5f86b8", "horizon": "#e6d2b5", "bottom": "#7d7a6a" },
+    "fog": { "color": "#d8cdb9", "near": 30, "far": 120 },
+    "hemisphere": { "sky": "#c4d4e8", "ground": "#5b5a48", "intensity": 0.9 },
+    "sun": { "color": "#ffe0b5", "intensity": 1.4, "position": [-25, 30, 18] },
+    "shadows": true,
+    "shadowArea": 46
+  },
+
+  "materials": {
+    "ground":    { "color": "#56703f" },
+    "paving":    { "color": "#a9ab9e" },
+    "stone":     { "color": "#8f978b" },
+    "darkstone": { "color": "#5f665d" },
+    "limestone": { "color": "#cfcabb" },
+    "grass":     { "color": "#5d7b45" },
+    "leaves":    { "color": "#4f7339" },
+    "bark":      { "color": "#5a4434" },
+    "wood":      { "color": "#7a5538" },
+    "slate":     { "color": "#46505b" },
+    "copper":    { "color": "#5c9c8a" },
+    "iron":      { "color": "#2d3133" },
+    "opening":   { "color": "#1d2124" },
+    "lamp":      { "color": "#fff1c8", "emissive": "#ffd98a", "emissiveIntensity": 1.0 },
+    "clockface": { "color": "#f3ead2", "emissive": "#f6e7c0", "emissiveIntensity": 0.4 },
+    "water":     { "color": "#2f6f88", "emissive": "#1d4f66", "emissiveIntensity": 0.6, "opacity": 0.82, "shimmer": true }
+  },
+
+  "objects": [
+    { "name": "ground", "type": "box", "size": [90, 0.2, 90], "pos": [0, -0.2, 0], "material": "ground" },
+    { "name": "paving", "type": "box", "size": [30, 0.05, 30], "pos": [0, 0, 0], "material": "paving" },
+    { "name": "lawn", "type": "box", "size": [7, 0.08, 7], "material": "grass",
+      "instances": [[7, 0, 7], [-7, 0, 7], [7, 0, -7], [-7, 0, -7]] },
+
+    { "name": "dais", "type": "cylinder", "size": [10, 0.45, 10], "pos": [0, 0.05, 0], "segments": 40, "material": "stone" },
+    { "name": "dais_stairs", "type": "stairs", "size": [3, 0.45, 1.2], "steps": 3, "material": "stone",
+      "ring": { "count": 4, "radius": 5.55, "center": [0, 0.05, 0] } },
+
+    { "name": "fountain_basin", "group": "fountain", "type": "cylinder", "size": [7, 0.6, 7], "pos": [0, 0.5, 0], "segments": 40, "material": "limestone" },
+    { "name": "fountain_water", "type": "cylinder", "size": [6.3, 0.04, 6.3], "pos": [0, 1.1, 0], "segments": 40, "material": "water", "water": true },
+    { "name": "fountain_pillar", "group": "fountain", "type": "cylinder", "taper": 0.8, "size": [1.0, 1.6, 1.0], "pos": [0, 1.1, 0], "material": "limestone" },
+    { "name": "fountain_bowl", "group": "fountain", "type": "cylinder", "taper": 1.4, "size": [1.8, 0.35, 1.8], "pos": [0, 2.7, 0], "material": "limestone" },
+    { "name": "fountain_bowl_water", "type": "cylinder", "size": [2.3, 0.03, 2.3], "pos": [0, 3.05, 0], "material": "water", "water": true },
+    { "name": "fountain_finial", "group": "fountain", "type": "sphere", "size": [0.45, 0.45, 0.45], "pos": [0, 3.05, 0], "material": "limestone" },
+    { "name": "fountain_light", "type": "light", "pos": [0, 4.5, 0], "color": "#ffd9a0", "intensity": 12, "distance": 14 },
+
+    { "name": "column", "group": "column", "type": "cylinder", "size": [0.6, 3.2, 0.6], "segments": 16, "material": "limestone",
+      "line": [
+        { "count": 6, "from": [-6.875, 0.05, -11.5], "to": [6.875, 0.05, -11.5] },
+        { "count": 6, "from": [-6.875, 0.05, 11.5],  "to": [6.875, 0.05, 11.5] },
+        { "count": 6, "from": [-11.5, 0.05, -6.875], "to": [-11.5, 0.05, 6.875] },
+        { "count": 6, "from": [11.5, 0.05, -6.875],  "to": [11.5, 0.05, 6.875] }
+      ] },
+    { "name": "column_base", "group": "column", "type": "box", "size": [0.8, 0.2, 0.8], "material": "limestone",
+      "line": [
+        { "count": 6, "from": [-6.875, 0.05, -11.5], "to": [6.875, 0.05, -11.5] },
+        { "count": 6, "from": [-6.875, 0.05, 11.5],  "to": [6.875, 0.05, 11.5] },
+        { "count": 6, "from": [-11.5, 0.05, -6.875], "to": [-11.5, 0.05, 6.875] },
+        { "count": 6, "from": [11.5, 0.05, -6.875],  "to": [11.5, 0.05, 6.875] }
+      ] },
+    { "name": "column_cap", "group": "column", "type": "box", "size": [0.85, 0.22, 0.85], "offset": [0, 3.2, 0], "material": "limestone",
+      "line": [
+        { "count": 6, "from": [-6.875, 0.05, -11.5], "to": [6.875, 0.05, -11.5] },
+        { "count": 6, "from": [-6.875, 0.05, 11.5],  "to": [6.875, 0.05, 11.5] },
+        { "count": 6, "from": [-11.5, 0.05, -6.875], "to": [-11.5, 0.05, 6.875] },
+        { "count": 6, "from": [11.5, 0.05, -6.875],  "to": [11.5, 0.05, 6.875] }
+      ] },
+
+    { "name": "cloister_wall", "type": "box", "size": [30.6, 4.4, 0.6], "material": "stone",
+      "instances": [[0, 0, -15, 0], [0, 0, 15, 0], [15, 0, 0, 90], [-15, 0, 0, 90]] },
+    { "name": "wall_niche", "type": "box", "size": [1.4, 2.4, 0.08], "material": "darkstone",
+      "line": [
+        { "count": 6, "from": [-6.875, 0.6, -14.66], "to": [6.875, 0.6, -14.66] },
+        { "count": 6, "from": [-6.875, 0.6, 14.66],  "to": [6.875, 0.6, 14.66] },
+        { "count": 6, "from": [-14.66, 0.6, -6.875], "to": [-14.66, 0.6, 6.875], "rot": [0, 90, 0] },
+        { "count": 6, "from": [14.66, 0.6, -6.875],  "to": [14.66, 0.6, 6.875],  "rot": [0, 90, 0] }
+      ] },
+    { "name": "south_gate", "type": "box", "size": [3, 3.2, 0.7], "pos": [0, 0, 15], "material": "opening" },
+
+    { "name": "corridor_roof", "type": "box", "material": "slate", "size": [30.6, 0.25, 4.6],
+      "instances": [
+        { "pos": [0, 3.85, -12.85], "rot": [14, 0, 0] },
+        { "pos": [0, 3.85, 12.85],  "rot": [-14, 0, 0] }
+      ] },
+    { "name": "corridor_roof_side", "type": "box", "material": "slate", "size": [4.6, 0.25, 21.2],
+      "instances": [
+        { "pos": [12.85, 3.85, 0],  "rot": [0, 0, 14] },
+        { "pos": [-12.85, 3.85, 0], "rot": [0, 0, -14] }
+      ] },
+
+    { "name": "clock_tower", "group": "tower", "type": "box", "size": [5, 16, 5], "pos": [12.5, 0, -12.5], "material": "stone" },
+    { "name": "tower_cornice", "group": "tower", "type": "box", "size": [5.6, 0.5, 5.6], "pos": [12.5, 16, -12.5], "material": "limestone" },
+    { "name": "tower_belfry", "group": "tower", "type": "box", "size": [4.4, 3.2, 4.4], "pos": [12.5, 16.5, -12.5], "material": "darkstone" },
+    { "name": "belfry_opening", "group": "tower", "type": "box", "size": [1.6, 2.2, 0.1], "material": "opening",
+      "instances": [
+        { "pos": [12.5, 16.9, -10.28] },
+        { "pos": [10.28, 16.9, -12.5], "rot": [0, 90, 0] }
+      ] },
+    { "name": "tower_roof", "group": "tower", "type": "cylinder", "segments": 4, "taper": 0, "size": [7.2, 5, 7.2], "pos": [12.5, 19.7, -12.5], "rot": [0, 45, 0], "material": "copper" },
+    { "name": "tower_spire", "group": "tower", "type": "cylinder", "size": [0.08, 1.6, 0.08], "pos": [12.5, 24.5, -12.5], "material": "iron" },
+
+    { "name": "clock_rim", "type": "cylinder", "segments": 40, "size": [3.1, 0.08, 3.1], "material": "iron",
+      "instances": [
+        { "pos": [12.5, 12, -10.0], "rot": [90, 0, 0] },
+        { "pos": [10.0, 12, -12.5], "rot": [0, 0, 90] }
+      ] },
+    { "name": "clock_face", "type": "cylinder", "segments": 40, "size": [2.8, 0.12, 2.8], "material": "clockface",
+      "instances": [
+        { "pos": [12.5, 12, -10.0], "rot": [90, 0, 0] },
+        { "pos": [10.0, 12, -12.5], "rot": [0, 0, 90] }
+      ] },
+    { "name": "clock_hand_hour",     "type": "box", "size": [0.16, 0.75, 0.04], "pos": [12.5, 12, -9.86], "clock": "hour",   "material": "iron" },
+    { "name": "clock_hand_minute",   "type": "box", "size": [0.10, 1.15, 0.04], "pos": [12.5, 12, -9.82], "clock": "minute", "material": "iron" },
+    { "name": "clock_hand_hour_w",   "type": "box", "size": [0.16, 0.75, 0.04], "pos": [9.86, 12, -12.5], "rot": [0, -90, 0], "clock": "hour",   "material": "iron" },
+    { "name": "clock_hand_minute_w", "type": "box", "size": [0.10, 1.15, 0.04], "pos": [9.82, 12, -12.5], "rot": [0, -90, 0], "clock": "minute", "material": "iron" },
+
+    { "name": "bench_seat", "group": "bench", "type": "box", "size": [2.0, 0.45, 0.6], "material": "wood",
+      "ring": { "count": 4, "radius": 8, "startAngle": 45, "center": [0, 0.08, 0] } },
+    { "name": "bench_back", "group": "bench", "type": "box", "size": [2.0, 0.55, 0.1], "offset": [0, 0.45, -0.27], "material": "wood",
+      "ring": { "count": 4, "radius": 8, "startAngle": 45, "center": [0, 0.08, 0] } },
+
+    { "name": "lamp_post", "group": "lamp", "type": "cylinder", "segments": 10, "size": [0.16, 2.6, 0.16], "material": "iron",
+      "ring": { "count": 8, "radius": 10.8, "startAngle": 22.5, "center": [0, 0.08, 0] } },
+    { "name": "lamp_head", "group": "lamp", "type": "box", "size": [0.42, 0.42, 0.42], "offset": [0, 2.6, 0], "material": "lamp", "castShadow": false,
+      "ring": { "count": 8, "radius": 10.8, "startAngle": 22.5, "center": [0, 0.08, 0] } },
+    { "name": "lamp_cap", "group": "lamp", "type": "cylinder", "segments": 4, "taper": 0, "size": [0.75, 0.3, 0.75], "offset": [0, 3.02, 0], "rot": [0, 45, 0], "material": "iron",
+      "ring": { "count": 8, "radius": 10.8, "startAngle": 22.5, "center": [0, 0.08, 0] } },
+
+    { "name": "tree_trunk", "group": "tree", "type": "cylinder", "taper": 0.7, "segments": 10, "size": [0.35, 2.4, 0.35], "material": "bark",
+      "instances": [[8.5, 0.08, 8.5], [-8.5, 0.08, 8.5], [8.5, 0.08, -8.5], [-8.5, 0.08, -8.5]] },
+    { "name": "tree_canopy", "group": "tree", "type": "sphere", "segments": 16, "size": [3.4, 3.0, 3.4], "offset": [0, 1.9, 0], "material": "leaves",
+      "instances": [[8.5, 0.08, 8.5], [-8.5, 0.08, 8.5], [8.5, 0.08, -8.5], [-8.5, 0.08, -8.5]] }
+  ]
+}
