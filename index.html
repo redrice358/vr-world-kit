@@ -25,6 +25,11 @@
   #mbtns button { font: 13px system-ui, sans-serif; color: #fff; background: rgba(0,0,0,.55);
                   border: 1px solid rgba(255,255,255,.4); border-radius: 8px; padding: 8px 12px; touch-action: manipulation; }
   #mbtns button.on { background: rgba(40,140,90,.8); }
+  body.stereo #hud, body.stereo #help, body.stereo #helpTouch, body.stereo #joy, body.stereo #mbtns,
+  body.stereo #VRButton, body.stereo a[href*="webxr"], body.stereo button:not(#mbtns button) { display: none !important; }
+  #stereoNote { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 30; display: none;
+                color: #fff; background: rgba(0,0,0,.7); padding: 12px 16px; border-radius: 8px; font-size: 14px;
+                text-align: center; line-height: 1.6; pointer-events: none; transition: opacity .8s; }
   #drop { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
           background: rgba(30,80,120,.6); color: #fff; font-size: 22px; z-index: 20; pointer-events: none; }
 </style>
@@ -54,10 +59,12 @@ Xボタン: 再読込　Yボタン: スタート地点へ</div>
 ジャイロ: スマホの傾きで見回す</div>
 <div id="joy"><div id="knob"></div></div>
 <div id="mbtns">
+  <button id="b3D">3Dゴーグル</button>
   <button id="bGyro">ジャイロ</button>
   <button id="bSpawn">スタートへ</button>
   <button id="bReload">再読込</button>
 </div>
+<div id="stereoNote">スマホを横にしてゴーグルへ<br>床の一点を見つめる / 画面タップ: そこへ移動<br>画面を長押し: 3Dモード終了</div>
 <div id="drop">layout.json / .glb / 画像 をドロップ</div>
 
 <!-- 内蔵レイアウト（layout.json が読めないときに使う。file:// で開いたときなど） -->
@@ -214,6 +221,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { StereoEffect } from 'three/addons/effects/StereoEffect.js';
 
 const CDN = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/';
 const DEG = Math.PI / 180;
@@ -237,6 +245,7 @@ renderer.xr.setFoveation(1);
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
 const vrButton = VRButton.createButton(renderer);
+vrButton.id = 'VRButton';
 document.body.appendChild(vrButton);
 // スマホで VR 非対応なら「VR NOT SUPPORTED」ボタンを隠す
 if (isTouch) {
@@ -714,7 +723,7 @@ function updateDesktop(dt) {
   if (keys.has('KeyA') || keys.has('ArrowLeft')) r -= 1;
   if (keys.has('KeyE')) u += 1;
   if (keys.has('KeyQ')) u -= 1;
-  f -= joy.y; r += joy.x;                      // タッチのスティック
+  f -= joy.y + pad.y; r += joy.x + pad.x;      // タッチのスティック / ゲームパッド
   const mag = Math.hypot(f, r);
   if (mag > 1) { f /= mag; r /= mag; }
   const speed = (run ? 6 : 3) * dt;
@@ -741,7 +750,7 @@ function joyMove(e) {
   joy.x = dx / max; joy.y = dy / max;
   if (Math.hypot(joy.x, joy.y) < 0.12) joy.x = joy.y = 0;
 }
-joyEl.addEventListener('pointerdown', e => { joy.id = e.pointerId; joyEl.setPointerCapture(e.pointerId); joyMove(e); e.preventDefault(); });
+joyEl.addEventListener('pointerdown', e => { joy.id = e.pointerId; try { joyEl.setPointerCapture(e.pointerId); } catch (err) {} joyMove(e); e.preventDefault(); });
 joyEl.addEventListener('pointermove', e => { if (e.pointerId === joy.id) joyMove(e); });
 const joyEnd = e => { if (e.pointerId !== joy.id) return; joy.id = null; joy.x = joy.y = 0; knob.style.transform = ''; };
 joyEl.addEventListener('pointerup', joyEnd);
@@ -752,13 +761,14 @@ const cv = renderer.domElement;
 cv.addEventListener('pointerdown', e => {
   if (e.pointerType === 'mouse') return;
   touches.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now() });
-  cv.setPointerCapture(e.pointerId);
+  try { cv.setPointerCapture(e.pointerId); } catch (err) {}
 });
 cv.addEventListener('pointermove', e => {
   const tc = touches.get(e.pointerId);
   if (!tc) return;
   const dx = e.clientX - tc.x, dy = e.clientY - tc.y;
   tc.x = e.clientX; tc.y = e.clientY;
+  if (stereo.on) return;
   rig.rotation.y -= dx * 0.005;
   if (!gyro.on) pitch = Math.max(-1.45, Math.min(1.45, pitch - dy * 0.005));
 });
@@ -767,7 +777,12 @@ const touchEnd = e => {
   if (!tc) return;
   touches.delete(e.pointerId);
   const moved = Math.hypot(e.clientX - tc.sx, e.clientY - tc.sy);
-  if (e.type === 'pointerup' && moved < 12 && performance.now() - tc.t < 350) tapTeleport(e.clientX, e.clientY);
+  const dur = performance.now() - tc.t;
+  if (stereo.on) {                 // ゴーグル中: タップ=視線の先へ、長押し=終了
+    if (e.type === 'pointerup' && moved < 30) { if (dur > 900) exitStereo(); else gazeJump(); }
+    return;
+  }
+  if (e.type === 'pointerup' && moved < 12 && dur < 350) tapTeleport(e.clientX, e.clientY);
 };
 cv.addEventListener('pointerup', touchEnd);
 cv.addEventListener('pointercancel', touchEnd);
@@ -985,27 +1000,126 @@ addEventListener('drop', async e => {
   showMsg('読み込み: ' + names.join(', '));
 });
 
-addEventListener('resize', () => {
+function onResize() {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
-});
+  stereoFx.setSize(innerWidth, innerHeight);
+}
+addEventListener('resize', onResize);
+document.addEventListener('fullscreenchange', onResize);
+
+// ---------- 3Dゴーグル（左右分割）モード ----------
+const stereoFx = new StereoEffect(renderer);
+stereoFx.setSize(innerWidth, innerHeight);
+const stereo = { on: false, gyroBefore: false };
+
+// 視線の先の目印（画面中央）
+const reticle = new THREE.Mesh(new THREE.RingGeometry(0.012, 0.018, 24),
+  new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, depthTest: false, fog: false }));
+reticle.position.set(0, 0, -1);
+reticle.renderOrder = 999;
+reticle.visible = false;
+camera.add(reticle);
+// 見つめている床の位置と、移動までの進み具合
+const gazeRing = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.34, 32).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({ color: 0x66ff99, transparent: true, opacity: 0.9 }));
+const gazeFill = new THREE.Mesh(new THREE.CircleGeometry(0.28, 32).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({ color: 0x66ff99, transparent: true, opacity: 0.45 }));
+gazeRing.visible = gazeFill.visible = false;
+scene.add(gazeRing, gazeFill);
+const GAZE_TIME = 1.6;   // 見つめて移動するまでの秒数
+const gaze = { point: null, t: 0, cooldown: 0 };
+
+async function enterStereo() {
+  stereo.on = true;
+  stereo.gyroBefore = gyro.on;
+  document.body.classList.add('stereo');
+  try { await document.documentElement.requestFullscreen?.(); } catch (e) {}
+  try { await screen.orientation?.lock?.('landscape'); } catch (e) {}
+  if (!gyro.on) await toggleGyro();
+  reticle.visible = true;
+  const note = $('stereoNote');
+  note.style.display = 'block'; note.style.opacity = '1';
+  setTimeout(() => { note.style.opacity = '0'; }, 3500);
+  setTimeout(() => { note.style.display = 'none'; }, 4400);
+  onResize();
+}
+function exitStereo() {
+  stereo.on = false;
+  document.body.classList.remove('stereo');
+  reticle.visible = gazeRing.visible = gazeFill.visible = false;
+  if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+  try { screen.orientation?.unlock?.(); } catch (e) {}
+  if (gyro.on && !stereo.gyroBefore) toggleGyro();
+  onResize();
+}
+
+function gazeTarget() {
+  raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+  raycaster.far = 30;
+  const hit = raycaster.intersectObjects(rayTargets, false)[0];
+  if (!hit || isWater(hit) || worldNormal(hit).y < 0.7) return null;
+  if (hit.point.distanceTo(headWorld()) < 1.8) return null;   // 足元は対象外
+  return hit.point;
+}
+function updateGaze(dt) {
+  gaze.cooldown = Math.max(0, gaze.cooldown - dt);
+  const p = gaze.cooldown > 0 ? null : gazeTarget();
+  if (!p) { gaze.point = null; gaze.t = 0; gazeRing.visible = gazeFill.visible = false; return; }
+  if (gaze.point && gaze.point.distanceTo(p) < 0.6) gaze.t += dt; else { gaze.point = p.clone(); gaze.t = 0; }
+  gazeRing.position.copy(p).add(new THREE.Vector3(0, 0.03, 0));
+  gazeFill.position.copy(gazeRing.position);
+  const k = Math.min(1, gaze.t / GAZE_TIME);
+  gazeFill.scale.setScalar(Math.max(0.001, k));
+  gazeRing.visible = gazeFill.visible = true;
+  if (k >= 1) gazeJump(p);
+}
+function gazeJump(p = gazeTarget()) {
+  if (!p) return;
+  teleportTo(p);
+  gaze.point = null; gaze.t = 0; gaze.cooldown = 0.8;
+  gazeRing.visible = gazeFill.visible = false;
+}
+
+// Bluetooth ゲームパッド（スマホ・PC共通。左スティック移動、右スティック回転、A: 視線の先へ移動）
+const pad = { x: 0, y: 0, turnHeld: false, aHeld: false };
+function updateGamepad() {
+  pad.x = pad.y = 0;
+  const gp = [...(navigator.getGamepads?.() || [])].find(g => g && g.connected);
+  if (!gp) return;
+  const ax = i => (Math.abs(gp.axes[i] ?? 0) > 0.15 ? gp.axes[i] : 0);
+  pad.x = ax(0); pad.y = ax(1);
+  const tx = ax(2);
+  if (!pad.turnHeld && Math.abs(tx) > 0.6) { rotateAroundHead(-Math.sign(tx) * 30 * DEG); pad.turnHeld = true; }
+  if (Math.abs(tx) < 0.3) pad.turnHeld = false;
+  const a = !!gp.buttons[0]?.pressed;
+  if (a && !pad.aHeld) gazeJump();
+  pad.aHeld = a;
+}
+
+$('b3D').addEventListener('click', () => (stereo.on ? exitStereo() : enterStereo()));
 
 // ---------- main loop ----------
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
   const t = clock.elapsedTime;
+  updateGamepad();
   if (renderer.xr.isPresenting) updateXR(dt); else updateDesktop(dt);
+  if (stereo.on) updateGaze(dt);
   for (const f of animated) f(t);
   if (sky) sky.position.copy(rig.position);
   if (tapMarker.visible && performance.now() > tapMarkerUntil) tapMarker.visible = false;
   updateHud(dt);
-  renderer.render(scene, camera);
+  if (stereo.on) {
+    stereoFx.setEyeSeparation(S().eyeSeparation ?? 0.064);
+    stereoFx.render(scene, camera);
+  } else renderer.render(scene, camera);
 });
 
 reload(true);
-window.__vr = { scene, camera, rig, renderer, build, spawn, joy, tapTeleport, get layout() { return layout; } };  // デバッグ用
+window.__vr = { scene, camera, rig, renderer, build, spawn, joy, tapTeleport, enterStereo, exitStereo, gaze, get layout() { return layout; } };  // デバッグ用
 </script>
 </body>
 </html>
